@@ -152,6 +152,8 @@ def _report_one(source: Path) -> int:
         print(f"  ROM/RAM slices: {len(vgm.rom_slices)}")
     if vgm.dac_streams:
         print(f"  DAC streams: {len(vgm.dac_streams)}")
+    if vgm.chip_flags.get("ym2413_vrc7"):
+        print("  YM2413 mode: VRC7 source (6 channels, converted as normal YM2413)")
     for (chip, instance), count in sorted(vgm.unsupported_counts.items()):
         print(f"  unsupported {chip}[{instance}]: {count} writes")
     _print_warnings(source, vgm.warnings)

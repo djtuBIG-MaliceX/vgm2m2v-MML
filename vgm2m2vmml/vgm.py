@@ -575,6 +575,7 @@ def load_vgm(path: Path | str) -> VgmFile:
             vgm.clocks[(chip, 0)] = raw & 0x3FFFFFFF
             if raw & 0x40000000:
                 ensure_clock(chip, 1)
+    vgm.chip_flags["ym2413_vrc7"] = bool(raw_clocks.get("ym2413", 0) & 0x80000000)
     if start >= 0x7A:
         vgm.chip_flags["ay8910_type"] = buf[0x78]
         vgm.chip_flags["ay8910_flags"] = buf[0x79]

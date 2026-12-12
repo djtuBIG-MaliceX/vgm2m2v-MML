@@ -115,7 +115,7 @@ Use `--strict` for batch pipelines where any warning must stop publication of th
 | NES APU/FDS | NES pulse/triangle/noise/DPCM and FDS wave/modulation |
 | Game Boy DMG | Four DMG channels with exact register replay |
 | HuC6280 | Six channels with exact register replay |
-| YM2413 | Register replay |
+| YM2413/VRC7 | Native FM notes, presets, custom patches and rhythm; VRC7 sources use six YM2413 channels |
 | C140, C352, RF5C164 | Original ROM/RAM upload and register replay |
 | K053260, K054539 | Konami sample playback, including decoded ADPCM bodies |
 | QSound | Native sample instruments and 16-bit register restoration |

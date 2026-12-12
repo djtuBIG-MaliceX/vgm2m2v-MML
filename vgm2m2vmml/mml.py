@@ -134,6 +134,9 @@ class MmlRenderer:
         if self._noise:
             self._add("state", f"w{int(voice) & 7}", state_key="noise", sequence=sequence)
             return
+        if isinstance(voice, Voice) and voice.family == "opll_preset":
+            self._add("state", f"@I{max(1, min(15, voice.voice_id))}", state_key="instrument", sequence=sequence)
+            return
         voice_id = voice.voice_id if isinstance(voice, Voice) else voice.wave_id if isinstance(voice, WaveTable) else int(voice)
         self._add("state", f"@{voice_id}", state_key="instrument", sequence=sequence)
 

@@ -68,13 +68,13 @@ class RegisterChipTests(unittest.TestCase):
         self.assertEqual(result.text.count("'@ PD "), 3)
         self.assertEqual(len(result.assets), 3)
 
-    def test_ym2413_and_pokey_register_replay(self) -> None:
+    def test_ym2413_native_preset_and_pokey_register_replay(self) -> None:
         commands = write(0x51, 0x30, 0x10) + write(0x51, 0x20, 0x15)
         commands += write(0xBB, 0x00, 0x80) + write(0xBB, 0x01, 0x0A) + wait(30)
         result = self.convert(commands, {0x10: 3_579_545, 0xB0: 1_789_772})
         self.assertIn("'L01 ", result.text)
         self.assertIn("'Pa1 ", result.text)
-        self.assertIn("y$30,$10", result.text)
+        self.assertIn("@I1", result.text)
         self.assertIn("w0", result.text)
 
     def test_k053260_body_becomes_native_sample(self) -> None:

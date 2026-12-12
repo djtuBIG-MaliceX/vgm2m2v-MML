@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .assets import AssetContext
-from .chips import extract_ay, extract_ay_pcm, extract_dmg, extract_huc6280, extract_k053260, extract_k054539, extract_nes, extract_nes_dpcm, extract_okim, extract_opl, extract_opn, extract_opna_deltat, extract_pokey, extract_qsound, extract_raw_rom_chip, extract_scc, extract_segapcm, extract_simple_register_chip, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2610, extract_ym2612_dac, extract_y8950_deltat
+from .chips import extract_ay, extract_ay_pcm, extract_dmg, extract_huc6280, extract_k053260, extract_k054539, extract_nes, extract_nes_dpcm, extract_okim, extract_opl, extract_opll, extract_opn, extract_opna_deltat, extract_pokey, extract_qsound, extract_raw_rom_chip, extract_scc, extract_segapcm, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2610, extract_ym2612_dac, extract_y8950_deltat
 from .chips.common import VoiceLibrary, WaveLibrary
 from .mml import render_mml
 from .model import ConversionResult, Song
@@ -185,12 +185,11 @@ def convert_vgm(
         tracks.extend(extracted.tracks)
         warnings.extend(extracted.warnings)
         extraction_stats.update(extracted.stats)
-    for kind in ("ym2413",):
-        for instance in sorted({write.instance for write in vgm.writes if write.chip == kind}):
-            extracted = extract_simple_register_chip(vgm, kind, instance, len(tracks))
-            tracks.extend(extracted.tracks)
-            warnings.extend(extracted.warnings)
-            extraction_stats.update(extracted.stats)
+    for instance in sorted({write.instance for write in vgm.writes if write.chip == "ym2413"}):
+        extracted = extract_opll(vgm, instance, len(tracks), library)
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
     for kind, extractor in (("dmg", extract_dmg), ("huc6280", extract_huc6280)):
         for instance in sorted({write.instance for write in vgm.writes if write.chip == kind}):
             extracted = extractor(vgm, instance, len(tracks))

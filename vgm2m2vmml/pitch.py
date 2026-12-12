@@ -70,6 +70,7 @@ SN_FNUM_TABLE = (
 )
 SN_TARGET_CLOCK = 3_579_545
 OPL_FNUM_TABLE = (0x158, 0x16A, 0x180, 0x198, 0x1B0, 0x1CA, 0x1E4, 0x202, 0x220, 0x240, 0x262, 0x286, 0x2B0)
+OPLL_FNUM_TABLE = (0x0AC, 0x0B5, 0x0C0, 0x0CC, 0x0D8, 0x0E5, 0x0F2, 0x101, 0x110, 0x120, 0x131, 0x143)
 OPN_FM_TABLE_A = (0x26A, 0x28F, 0x2B6, 0x2DF, 0x30B, 0x339, 0x36A, 0x39E, 0x3D5, 0x410, 0x44E, 0x48F)
 OPN_FM_TABLE_C = (0x283, 0x2A8, 0x2D2, 0x2FD, 0x32A, 0x35B, 0x38E, 0x3C4, 0x3FE, 0x43B, 0x47B, 0x4BF)
 OPN_TARGET_CLOCKS = {"ym2203": 3_993_600, "ym2608": 7_987_200, "ym2612": 7_670_454}
@@ -166,6 +167,51 @@ def opl_target_period(block: int, fnum: int, source_clock: int, *, opl3: bool, o
             final_block, value = _opl_compiled_pitch(octave, note, shift)
             actual = value * target_clock / (target_divisor * 2.0 ** (20 - final_block))
             candidate = (abs(actual - source_frequency), abs(shift), octave, note, shift, (final_block << 10) | value)
+            if best is None or candidate < best:
+                best = candidate
+    assert best is not None
+    error, _shift_abs, octave, note, shift, register = best
+    return TargetPitch(octave, note, shift, register, error)
+
+
+def opll_freq(block: int, fnum: int, clock: int) -> float:
+    block = max(0, min(7, int(block)))
+    fnum = max(1, min(0x1FF, int(fnum)))
+    return fnum * clock / (72.0 * 2.0 ** (19 - block))
+
+
+def _opll_compiled_pitch(octave: int, note: int, detune: int) -> tuple[int, int]:
+    """Reproduce YM2413.GetFmFNum followed by SetFmFNum normalization."""
+    octave = max(1, min(8, octave))
+    detune = max(-0x1FF, min(0x1FF, detune))
+    value = OPLL_FNUM_TABLE[note] + detune
+    base = OPLL_FNUM_TABLE[0]
+    while value < base:
+        if octave == 1:
+            break
+        octave -= 1
+        value += base
+    while value >= base * 2:
+        if octave == 8:
+            break
+        octave += 1
+        value = value - base * 2 + base
+    return octave - 1, max(0, min(0x1FF, value))
+
+
+@lru_cache(maxsize=4096)
+def opll_target_pitch(block: int, fnum: int, source_clock: int) -> TargetPitch:
+    target_clock = 3_579_545
+    source_frequency = opll_freq(block, fnum, source_clock)
+    best: tuple[float, int, int, int, int, int] | None = None
+    for octave in range(1, 9):
+        target_block = octave - 1
+        ideal = source_frequency * 72.0 * 2.0 ** (19 - target_block) / target_clock
+        for note, base in enumerate(OPLL_FNUM_TABLE):
+            shift = max(-0x1FF, min(0x1FF, round(ideal - base)))
+            final_block, value = _opll_compiled_pitch(octave, note, shift)
+            actual = value * target_clock / (72.0 * 2.0 ** (19 - final_block))
+            candidate = (abs(actual - source_frequency), abs(shift), octave, note, shift, (final_block << 9) | value)
             if best is None or candidate < best:
                 best = candidate
     assert best is not None

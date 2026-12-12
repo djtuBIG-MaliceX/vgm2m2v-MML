@@ -126,30 +126,6 @@ def extract_huc6280(vgm: VgmFile, instance: int, order: int) -> ExtractResult:
     return extract_register_chip(vgm, "huc6280", instance, order)
 
 
-_SIMPLE = {
-    "ym2413": ("L01", "Ls01", 3_579_545),
-}
-
-
-def extract_simple_register_chip(vgm: VgmFile, kind: str, instance: int, order: int) -> ExtractResult:
-    result = ExtractResult()
-    writes = sorted_writes(vgm.writes, kind, instance)
-    if not writes:
-        return result
-    primary, secondary, target = _SIMPLE[kind]
-    track = Track(kind, instance, 0, primary if instance == 0 else secondary, order)
-    track.metadata.update(volume_max=15, initial_volume=15, raw_replay=True, pan_supported=False)
-    track.raw_writes = [RawWrite(write.sample, write.reg & 0xFF, write.val & 0xFF, write.sequence, 0) for write in writes]
-    result.tracks = [track]
-    clock = vgm.clocks.get((kind, instance), 0)
-    if clock and abs(clock - target) > 2:
-        result.warnings.append(
-            f"{kind.upper()}[{instance}] source clock {clock} replayed directly; target {target} is not clock-compensated"
-        )
-    result.stats.update(raw_register_writes=len(writes))
-    return result
-
-
 _RAW_ROM = {
     "c140": ("C140", "Y01", "Ys01"),
     "c352": ("C352", "G01", "Gs01"),
