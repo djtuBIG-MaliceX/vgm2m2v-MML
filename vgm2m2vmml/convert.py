@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .assets import AssetContext
-from .chips import extract_ay, extract_ay_pcm, extract_opl, extract_opn, extract_opna_deltat, extract_scc, extract_segapcm, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2612_dac, extract_y8950_deltat
+from .chips import extract_ay, extract_ay_pcm, extract_dmg, extract_huc6280, extract_k053260, extract_k054539, extract_nes, extract_nes_dpcm, extract_opl, extract_opn, extract_opna_deltat, extract_pokey, extract_qsound, extract_raw_rom_chip, extract_scc, extract_segapcm, extract_simple_register_chip, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2610, extract_ym2612_dac, extract_y8950_deltat
 from .chips.common import VoiceLibrary, WaveLibrary
 from .mml import render_mml
 from .model import ConversionResult, Song
@@ -18,7 +18,7 @@ class ConversionError(RuntimeError):
     pass
 
 
-_HANDLED = {"sn76489", "ym3526", "ym3812", "ymf262", "y8950", "ymf278b", "ym2151", "ym2203", "ym2203_ssg", "ym2608", "ym2608_ssg", "ym2612", "ay8910", "ay8910_stereo", "k051649"}
+_HANDLED = {"sn76489", "ym3526", "ym3812", "ymf262", "y8950", "ymf278b", "ym2151", "ym2203", "ym2203_ssg", "ym2608", "ym2608_ssg", "ym2612", "ay8910", "ay8910_stereo", "k051649", "nes", "dmg", "huc6280", "c140", "c352", "rf5c164", "ym2413", "pokey", "k053260", "k054539", "qsound", "ym2610"}
 _OPL_KINDS = ("ym3526", "ym3812", "ymf262", "y8950", "ymf278b")
 
 
@@ -133,6 +133,69 @@ def convert_vgm(
         tracks.extend(extracted.tracks)
         warnings.extend(extracted.warnings)
         extraction_stats.update(extracted.stats)
+    for instance in sorted({write.instance for write in vgm.writes if write.chip == "nes"}):
+        extracted = extract_nes(vgm, instance, len(tracks))
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
+        extracted = extract_nes_dpcm(vgm, instance, len(tracks), library, assets)
+        if extracted.tracks:
+            label = "Na5" if instance == 0 else "Nb5"
+            target = next((track for track in tracks if track.chip == "nes" and track.label == label), None)
+            if target is None:
+                tracks.extend(extracted.tracks)
+            else:
+                target.notes.extend(extracted.tracks[0].notes)
+                target.raw_writes = [write for write in target.raw_writes if write.reg not in (0x10, 0x11, 0x12, 0x13)]
+                target.metadata.update(extracted.tracks[0].metadata)
+            warnings[:] = [
+                warning for warning in warnings
+                if "DPCM sample RAM upload is not implemented" not in warning
+            ]
+            extraction_stats.update(extracted.stats)
+    for kind in ("c140", "c352", "rf5c164"):
+        for instance in sorted({write.instance for write in vgm.writes if write.chip == kind}):
+            extracted = extract_raw_rom_chip(vgm, instance, len(tracks), kind, assets, sample_definitions)
+            tracks.extend(extracted.tracks)
+            warnings.extend(extracted.warnings)
+            extraction_stats.update(extracted.stats)
+    for instance in sorted({write.instance for write in vgm.writes if write.chip == "k053260"}):
+        extracted = extract_k053260(vgm, instance, len(tracks), library, assets)
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
+    for instance in sorted({write.instance for write in vgm.writes if write.chip == "k054539"}):
+        extracted = extract_k054539(vgm, instance, len(tracks), library, assets)
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
+    for instance in sorted({write.instance for write in vgm.writes if write.chip == "qsound"}):
+        extracted = extract_qsound(vgm, instance, len(tracks), library, assets)
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
+    for instance in sorted({write.instance for write in vgm.writes if write.chip == "ym2610"}):
+        extracted = extract_ym2610(vgm, instance, len(tracks))
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
+    for instance in sorted({write.instance for write in vgm.writes if write.chip == "pokey"}):
+        extracted = extract_pokey(vgm, instance, len(tracks))
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
+    for kind in ("ym2413",):
+        for instance in sorted({write.instance for write in vgm.writes if write.chip == kind}):
+            extracted = extract_simple_register_chip(vgm, kind, instance, len(tracks))
+            tracks.extend(extracted.tracks)
+            warnings.extend(extracted.warnings)
+            extraction_stats.update(extracted.stats)
+    for kind, extractor in (("dmg", extract_dmg), ("huc6280", extract_huc6280)):
+        for instance in sorted({write.instance for write in vgm.writes if write.chip == kind}):
+            extracted = extractor(vgm, instance, len(tracks))
+            tracks.extend(extracted.tracks)
+            warnings.extend(extracted.warnings)
+            extraction_stats.update(extracted.stats)
     for instance in sorted({write.instance for write in vgm.writes if write.chip == "segapcm"}):
         extracted = extract_segapcm(vgm, instance, len(tracks), library, assets, sample_definitions)
         tracks.extend(extracted.tracks)
@@ -143,7 +206,8 @@ def convert_vgm(
         if chip not in _HANDLED and chip in {
             "ym3526", "ym3812", "ymf262", "y8950", "ymf278b", "ym2151", "ym2203",
             "ym2203_ssg", "ym2608", "ym2608_ssg", "ym2612", "ay8910", "k051649", "segapcm",
-        }:
+            "nes", "dmg", "huc6280", "c140", "c352", "rf5c164", "ym2413", "pokey", "k053260", "k054539", "qsound", "ym2610",
+}:
             warnings.append(f"{chip}[{instance}]: {count} writes not converted by the completed phases")
     pcm_ids = [voice.voice_id for voice in library.voices if voice.family == "pcm"]
     if pcm_ids and any(getattr(sample, "chip", None) == "ym2612" for sample in samples):

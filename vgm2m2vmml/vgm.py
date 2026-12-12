@@ -23,7 +23,7 @@ def _build_command_info() -> tuple[CommandInfo, ...]:
     entries = [CommandInfo(0, "invalid") for _ in range(256)]
     entries[0] = CommandInfo(1, "reserved")
     for command in range(0x30, 0x40):
-        entries[command] = CommandInfo(2, "reserved" if 0x33 <= command <= 0x3E else "write")
+        entries[command] = CommandInfo(2, "reserved" if 0x32 <= command <= 0x3E else "write")
     for command in range(0x40, 0x60):
         entries[command] = CommandInfo(2 if command in (0x4F, 0x50) else 3, "reserved" if 0x45 <= command <= 0x4E else "write")
     entries[0x61] = CommandInfo(3, "wait")
@@ -87,7 +87,8 @@ DEFAULT_CLOCKS = {
 BASELINE_CHIPS = {
     "sn76489", "ym3526", "ym3812", "ymf262", "y8950", "ymf278b", "ym2151",
     "ym2203", "ym2203_ssg", "ym2608", "ym2608_ssg", "ym2612", "ay8910",
-    "ay8910_stereo", "k051649", "segapcm",
+    "ay8910_stereo", "k051649", "segapcm", "nes", "dmg", "huc6280",
+    "c140", "c352", "rf5c164", "ym2413", "pokey", "k053260", "k054539", "qsound", "ym2610",
 }
 
 _ROM_TYPES = {

@@ -117,10 +117,10 @@ class VgmParserTests(unittest.TestCase):
         self.assertTrue(play.reverse)
 
     def test_ay_stereo_and_unsupported_chip_are_reported(self) -> None:
-        vgm = self.load(make_vgm(b"\x31\x55" + write(0xB3, 1, 2) + sn(0x9F)))
+        vgm = self.load(make_vgm(b"\x31\x55" + write(0xBC, 1, 2) + sn(0x9F)))
         self.assertTrue(any("AY stereo" in warning for warning in vgm.warnings))
-        self.assertEqual(vgm.unsupported_counts[("dmg", 0)], 1)
-        self.assertTrue(any("unsupported chip dmg[0]" in warning for warning in vgm.warnings))
+        self.assertEqual(vgm.unsupported_counts[("wonderswan", 0)], 1)
+        self.assertTrue(any("unsupported chip wonderswan[0]" in warning for warning in vgm.warnings))
 
     def test_legacy_fm_clock_is_assigned_by_first_write(self) -> None:
         data = make_vgm(write(0x54, 8, 0), version=0x101, raw_clocks={0x10: 3_000_000})

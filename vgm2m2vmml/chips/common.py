@@ -49,6 +49,19 @@ class VoiceLibrary:
         self.voices: list[Voice] = []
         self._ids: dict[tuple, int] = {}
 
+    def add_factory(self, family: str, key: tuple, factory) -> Voice:
+        full_key = (family, key)
+        voice_id = self._ids.get(full_key)
+        if voice_id is None:
+            voice_id = sum(1 for existing in self._ids if existing[0] == family)
+            if voice_id >= 256:
+                raise ValueError(f"{family} instrument namespace exceeds 256 definitions")
+            self._ids[full_key] = voice_id
+            voice = Voice(family, factory(voice_id), voice_id)
+            self.voices.append(voice)
+            return voice
+        return next(voice for voice in self.voices if voice.voice_id == voice_id)
+
     def add(self, family: str, key: tuple, definition: str) -> Voice:
         full_key = (family, key)
         voice_id = self._ids.get(full_key)

@@ -142,7 +142,9 @@ class MmlRenderer:
         if self._raw_ports:
             self._add("direct", f"y${write.port:02X},${write.reg & 0xFF:02X},${write.val:02X}", sequence=write.sequence)
         else:
-            self._add("direct", f"y${write.reg:02X},${write.val:02X}", sequence=write.sequence)
+            register = f"${write.reg:02X}" if write.reg <= 0xFF else str(write.reg)
+            value = f"${write.val:02X}" if write.val <= 0xFF else str(write.val)
+            self._add("direct", f"y{register},{value}", sequence=write.sequence)
 
     def _emit_raw(self, tick: int) -> None:
         for point in self._states.pop(tick, []):
