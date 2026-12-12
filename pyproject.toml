@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vgm2m2vmml"
+version = "0.1.0"
+description = "Convert VGM/VGZ chiptune logs to kuma mml2vgm MML"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+vgm2m2vmml = "vgm2m2vmml.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vgm2m2vmml*"]
