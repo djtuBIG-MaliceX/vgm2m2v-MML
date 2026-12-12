@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from vgm2m2vmml.convert import convert_vgm
+from vgm2m2vmml.chips.oki import _decode_okim6295
 from vgm2m2vmml.vgm import load_vgm
 from vgm_builder import data_block, make_vgm, rom_block, wait, write
 
@@ -114,6 +115,31 @@ class DeltaTTests(unittest.TestCase):
         self.assertIn("SPCM", result.text)
         body = next(iter(result.assets.values()))
         self.assertEqual(len(body), 8)
+
+    def test_okim6295_nmk112_phrases_transcode_to_segapcm(self) -> None:
+        body = bytes((0x12, 0x34, 0x56, 0x78))
+        wrong_page = b"\xFF" * 4
+        start, stop = 0x14000, 0x14003
+        header = start.to_bytes(3, "big") + stop.to_bytes(3, "big")
+        memory = (
+            rom_block(0x8B, 0x50000, 0x10008, header)
+            + rom_block(0x8B, 0x50000, 0x14000, wrong_page)
+            + rom_block(0x8B, 0x50000, 0x24000, body)
+        )
+        commands = (
+            write(0xB8, 0x0E, 0x81)
+            + write(0xB8, 0x10, 0x01) + write(0xB8, 0x11, 0x02)
+            + write(0xB8, 0x00, 0x81) + write(0xB8, 0x00, 0x30)
+            + wait(100) + write(0xB8, 0x00, 0x18)
+        )
+        data = make_vgm(memory + commands, version=0x161, raw_clocks={0x98: 0x80000000 | 3_200_000})
+        result = convert_vgm(load(data), timing="exact", optimize=False, asset_prefix="song")
+        self.assertEqual(result.stats["okim6295_hits"], 2)
+        self.assertEqual(result.stats["okim6295_samples"], 1)
+        self.assertIn("'Z01 ", result.text)
+        self.assertIn("'Z02 ", result.text)
+        self.assertEqual(next(iter(result.assets.values())), _decode_okim6295(body))
+        self.assertTrue(any("OKIM6295 transcoded to SegaPCM: 2 hit" in warning for warning in result.warnings))
 
     def test_y8950_adpcm_uses_exact_preimage_asset(self) -> None:
         memory = bytes([0x00, 0x80] * 0x200)

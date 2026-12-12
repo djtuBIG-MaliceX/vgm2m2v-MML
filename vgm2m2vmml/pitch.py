@@ -132,20 +132,45 @@ def opm_target_pitch(kc: int, kf: int, source_clock: int) -> TargetPitch:
     return TargetPitch(units // 768, (units % 768) // 64, units % 64, max(0, units - 832))
 
 
+def _opl_compiled_pitch(octave: int, note: int, detune: int) -> tuple[int, int]:
+    """Reproduce mml2vgm's OPL GetFmFNum + SetFmFNum normalization."""
+    octave = max(1, min(8, octave))
+    detune = max(-0x3FF, min(0x3FF, detune))
+    value = OPL_FNUM_TABLE[note] + detune
+    base = OPL_FNUM_TABLE[0]
+    while value < base:
+        if octave == 1:
+            break
+        octave -= 1
+        value += base
+    while value >= base * 2:
+        if octave == 8:
+            break
+        octave += 1
+        value -= base * 2
+    return octave - 1, max(0, min(0x3FF, value))
+
+
 @lru_cache(maxsize=4096)
 def opl_target_period(block: int, fnum: int, source_clock: int, *, opl3: bool, opl4: bool = False) -> TargetPitch:
     target_clock = 14_318_180 if opl3 else 3_579_545
-    target_block = max(0, min(7, block))
-    target_octave = target_block + 1
     source_divisor = 684 if opl4 else 288 if opl3 else 72
     target_divisor = 288 if opl3 else 72
-    ideal = fnum * (source_clock / target_clock) * (target_divisor / source_divisor) * (2.0 ** (block - target_block))
-    value = max(0, min(0x3FF, round(ideal)))
-    index = min(range(12), key=lambda i: abs(OPL_FNUM_TABLE[i] - value))
-    shift = value - OPL_FNUM_TABLE[index]
     source_frequency = fnum * source_clock / (source_divisor * 2.0 ** (20 - block))
-    target_frequency = value * target_clock / (target_divisor * 2.0 ** (20 - target_block))
-    return TargetPitch(target_octave, index, shift, value, target_frequency - source_frequency)
+    best: tuple[float, int, int, int, int, int] | None = None
+    for octave in range(1, 9):
+        target_block = octave - 1
+        ideal = source_frequency * target_divisor * 2.0 ** (20 - target_block) / target_clock
+        for note, base in enumerate(OPL_FNUM_TABLE[:12]):
+            shift = max(-0x3FF, min(0x3FF, round(ideal - base)))
+            final_block, value = _opl_compiled_pitch(octave, note, shift)
+            actual = value * target_clock / (target_divisor * 2.0 ** (20 - final_block))
+            candidate = (abs(actual - source_frequency), abs(shift), octave, note, shift, (final_block << 10) | value)
+            if best is None or candidate < best:
+                best = candidate
+    assert best is not None
+    error, _shift_abs, octave, note, shift, register = best
+    return TargetPitch(octave, note, shift, register, error)
 
 
 @lru_cache(maxsize=8192)

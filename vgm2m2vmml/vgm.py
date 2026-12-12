@@ -89,6 +89,7 @@ BASELINE_CHIPS = {
     "ym2203", "ym2203_ssg", "ym2608", "ym2608_ssg", "ym2612", "ay8910",
     "ay8910_stereo", "k051649", "segapcm", "nes", "dmg", "huc6280",
     "c140", "c352", "rf5c164", "ym2413", "pokey", "k053260", "k054539", "qsound", "ym2610",
+    "okim6258", "okim6295",
 }
 
 _ROM_TYPES = {

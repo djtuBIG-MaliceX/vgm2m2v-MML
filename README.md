@@ -89,7 +89,6 @@ Unsupported chips, channels, registers, or lossy approximations are reported on 
 
 - YMF278B wave channels, because only its OPL3-compatible FM is converted.
 - YM2610B ADPCM sample ROM, which is not yet extracted.
-- OKIM6295 phrase/ROM extraction, which needs its four-voice command front end.
 - Clock substitutions where the target constructs a fixed chip clock and pitch is compensated.
 - Source flags or register state that the target dialect cannot represent.
 
@@ -108,6 +107,7 @@ Use `--strict` for batch pipelines where any warning must stop publication of th
 | YM2612 | FM, DAC streams, PCM sample playback |
 | YM2610B | FM and SSG; ADPCM sample ROM is not yet extracted |
 | OKIM6258 | DAC-stream ADPCM decoded, deduplicated and transcoded to SegaPCM |
+| OKIM6295 | Four-voice phrases, ROM blocks and NMK112 banking transcoded to SegaPCM |
 | AY-3-8910/YM2149 | Tone, noise, envelope, stereo, PCM streams |
 | SN76489 | Tone, noise, Game Gear stereo, PCM streams |
 | SCC/SCC+ | Wavetable playback and shared/independent wave RAM |

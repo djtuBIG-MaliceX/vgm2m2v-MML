@@ -90,6 +90,28 @@ class SampleOracleTests(unittest.TestCase):
             self.assertTrue(any(body in slice.data for slice in rebuilt.rom_slices))
             self.assertTrue(any(write.chip == "segapcm" for write in rebuilt.writes))
 
+    def test_okim6295_nmk112_pcm_compiles(self) -> None:
+        body = bytes((0x12, 0x34, 0x56, 0x78))
+        start, stop = 0x14000, 0x14003
+        header = start.to_bytes(3, "big") + stop.to_bytes(3, "big")
+        memory = (
+            rom_block(0x8B, 0x50000, 0x10008, header)
+            + rom_block(0x8B, 0x50000, 0x24000, body)
+        )
+        commands = (
+            write(0xB8, 0x0E, 0x81)
+            + write(0xB8, 0x10, 0x01) + write(0xB8, 0x11, 0x02)
+            + write(0xB8, 0x00, 0x81) + write(0xB8, 0x00, 0x10)
+            + wait(100) + write(0xB8, 0x00, 0x08)
+        )
+        data = make_vgm(memory + commands, version=0x161, raw_clocks={0x98: 0x80000000 | 3_200_000})
+        result = convert_vgm(load(data), timing="exact", optimize=False, asset_prefix="song")
+        compiled = next(iter(result.assets.values()))
+        with tempfile.TemporaryDirectory() as directory:
+            rebuilt = compile_result(result, Path(directory))
+            self.assertTrue(any(compiled in slice.data for slice in rebuilt.rom_slices))
+            self.assertTrue(any(write.chip == "segapcm" for write in rebuilt.writes))
+
     def test_nes_dpcm_retriggers_compile_to_exact_source_body(self) -> None:
         memory = bytes((index * 37) & 0xFF for index in range(32))
         body = memory[:17]

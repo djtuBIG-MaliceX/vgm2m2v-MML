@@ -265,6 +265,16 @@ def extract_opl(vgm: VgmFile, library: VoiceLibrary, kind: str, instance: int, o
         else:
             active[channel] = note
 
+    def retarget(note: Note | None, channel: int, sample: int, sequence: int) -> None:
+        if note is None:
+            return
+        pitch = opl_target_period(*state.pitch(channel), source_clock, opl3=opl3, opl4=kind == "ymf278b")
+        if sample <= note.start:
+            note.pitch = pitch
+            note.pitch_points[:] = [point for point in note.pitch_points if point.sample > note.start]
+        else:
+            note.pitch_points.append(ControlPoint(sample, pitch, sequence))
+
     for write_index, write in enumerate(ordered):
         reg, value, sample, sequence = write.reg & 0x1FF, write.val & 0xFF, write.sample, write.sequence
         bank, low = reg >> 8, reg & 0xFF
@@ -297,21 +307,16 @@ def extract_opl(vgm: VgmFile, library: VoiceLibrary, kind: str, instance: int, o
             elif not on and was_on:
                 close(channel, sample, sequence)
             else:
+                retarget(active[channel] if channel < channels else None, channel, sample, sequence)
                 for bit, drum_channel in DRUMS.items():
-                    if drums[bit] is not None:
-                        pitch = opl_target_period(*state.pitch(drum_channel[1]), source_clock, opl3=opl3, opl4=kind == "ymf278b")
-                        drums[bit].pitch_points.append(ControlPoint(sample, pitch, sequence))
+                    retarget(drums[bit], drum_channel[1], sample, sequence)
             continue
         state.write(reg, value)
         if 0xA0 <= low <= 0xA8:
             channel = bank * 9 + low - 0xA0
-            if active[channel] is not None:
-                pitch = opl_target_period(*state.pitch(channel), source_clock, opl3=opl3, opl4=kind == "ymf278b")
-                active[channel].pitch_points.append(ControlPoint(sample, pitch, sequence))
+            retarget(active[channel] if channel < channels else None, channel, sample, sequence)
             for bit, drum_channel in DRUMS.items():
-                if drums[bit] is not None:
-                    pitch = opl_target_period(*state.pitch(drum_channel[1]), source_clock, opl3=opl3, opl4=kind == "ymf278b")
-                    drums[bit].pitch_points.append(ControlPoint(sample, pitch, sequence))
+                retarget(drums[bit], drum_channel[1], sample, sequence)
         elif 0xC0 <= low <= 0xC8 or low & 0x1F <= 0x15 and low - (low & 0x1F) in (0x20, 0x40, 0x60, 0x80, 0xE0):
             channel = bank * 9 + low - 0xC0 if 0xC0 <= low <= 0xC8 else SLOT_CHANNEL.get(low & 0x1F, -1) + bank * 9
             if 0 <= channel < channels:

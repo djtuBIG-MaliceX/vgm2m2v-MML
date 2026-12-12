@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from vgm2m2vmml.convert import convert_vgm
+from vgm2m2vmml.pitch import opl_target_period
 from vgm2m2vmml.vgm import load_vgm
 from vgm_builder import make_vgm, wait, write
 
@@ -72,6 +73,11 @@ class OplTests(unittest.TestCase):
         result = convert_vgm(load(make_vgm(commands, raw_clocks={0x54: 3_579_545})), timing="exact", optimize=False)
         self.assertIn("y$50,$65", result.text)
         self.assertIn("y$53,$46", result.text)
+
+    def test_high_fnum_pitch_uses_compilable_octave(self) -> None:
+        pitch = opl_target_period(3, 914, 3_579_545, opl3=False)
+        self.assertEqual((pitch.octave, pitch.note, pitch.shift), (5, 5, -1))
+        self.assertEqual(pitch.frequency_error, 0.0)
 
     def test_opl4_converts_fm_only_and_warns_for_wave(self) -> None:
         commands = bytearray()

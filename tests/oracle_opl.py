@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+import math
 import tempfile
 import unittest
 
 from vgm2m2vmml.convert import convert_vgm
+from vgm2m2vmml.pitch import opl_freq
 from vgm2m2vmml.vgm import load_vgm
 from oracle import compile_mml, mvc_available
 from test_opl import patch, opl4
@@ -42,6 +44,26 @@ class OplOracleTests(unittest.TestCase):
             result = convert_vgm(load_vgm(source), timing="exact", optimize=False)
             rebuilt = compile_mml(result.text, Path(directory), "rhythm")
             self.assertTrue(any(write.reg == 0xBD and write.val & 0x10 for write in load_vgm(rebuilt).writes))
+
+    def test_high_fnum_and_same_tick_pitch_compile(self) -> None:
+        commands = patch(0x5A, 2)
+        commands += write(0x5A, 0xA2, 0x92) + write(0x5A, 0xB2, 0x2F) + wait(100)
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "high.vgm"
+            source.write_bytes(make_vgm(commands, raw_clocks={0x50: 3_579_545}))
+            result = convert_vgm(load_vgm(source), timing="exact", optimize=False)
+            rebuilt = load_vgm(compile_mml(result.text, Path(directory), "high"))
+            last_a = 0
+            frequencies = []
+            for item in rebuilt.writes:
+                register = item.reg & 0xFF
+                if register == 0xA2:
+                    last_a = item.val
+                elif register == 0xB2 and item.val & 0x20:
+                    frequencies.append(opl_freq((item.val >> 2) & 7, ((item.val & 3) << 8) | last_a, 3_579_545))
+            expected = opl_freq(3, 914, 3_579_545)
+            self.assertTrue(frequencies)
+            self.assertTrue(any(abs(1200 * math.log2(actual / expected)) < 5 for actual in frequencies))
 
     def test_opl4_fm_only_compiles_without_wave_assets(self) -> None:
         commands = bytearray()

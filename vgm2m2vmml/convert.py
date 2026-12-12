@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .assets import AssetContext
-from .chips import extract_ay, extract_ay_pcm, extract_dmg, extract_huc6280, extract_k053260, extract_k054539, extract_nes, extract_nes_dpcm, extract_okim6258, extract_opl, extract_opn, extract_opna_deltat, extract_pokey, extract_qsound, extract_raw_rom_chip, extract_scc, extract_segapcm, extract_simple_register_chip, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2610, extract_ym2612_dac, extract_y8950_deltat
+from .chips import extract_ay, extract_ay_pcm, extract_dmg, extract_huc6280, extract_k053260, extract_k054539, extract_nes, extract_nes_dpcm, extract_okim, extract_opl, extract_opn, extract_opna_deltat, extract_pokey, extract_qsound, extract_raw_rom_chip, extract_scc, extract_segapcm, extract_simple_register_chip, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2610, extract_ym2612_dac, extract_y8950_deltat
 from .chips.common import VoiceLibrary, WaveLibrary
 from .mml import render_mml
 from .model import ConversionResult, Song
@@ -18,7 +18,7 @@ class ConversionError(RuntimeError):
     pass
 
 
-_HANDLED = {"sn76489", "ym3526", "ym3812", "ymf262", "y8950", "ymf278b", "ym2151", "ym2203", "ym2203_ssg", "ym2608", "ym2608_ssg", "ym2612", "ay8910", "ay8910_stereo", "k051649", "nes", "dmg", "huc6280", "c140", "c352", "rf5c164", "ym2413", "pokey", "k053260", "k054539", "qsound", "ym2610"}
+_HANDLED = {"sn76489", "ym3526", "ym3812", "ymf262", "y8950", "ymf278b", "ym2151", "ym2203", "ym2203_ssg", "ym2608", "ym2608_ssg", "ym2612", "ay8910", "ay8910_stereo", "k051649", "nes", "dmg", "huc6280", "c140", "c352", "rf5c164", "ym2413", "pokey", "k053260", "k054539", "qsound", "ym2610", "okim6258", "okim6295"}
 _OPL_KINDS = ("ym3526", "ym3812", "ymf262", "y8950", "ymf278b")
 
 
@@ -198,9 +198,9 @@ def convert_vgm(
             warnings.extend(extracted.warnings)
             extraction_stats.update(extracted.stats)
     if any(play.chip_type == 0x17 for play in vgm.dac_streams) or any(
-        write.chip == "okim6258" for write in vgm.writes
-    ):
-        extracted = extract_okim6258(vgm, len(tracks), library, assets, sample_definitions)
+        write.chip in {"okim6258", "okim6295"} for write in vgm.writes
+    ) or any(item.chip == "okim6295" for item in vgm.rom_slices):
+        extracted = extract_okim(vgm, len(tracks), library, assets, sample_definitions)
         tracks.extend(extracted.tracks)
         warnings.extend(extracted.warnings)
         extraction_stats.update(extracted.stats)
@@ -208,7 +208,10 @@ def convert_vgm(
         if extracted.tracks:
             warnings[:] = [
                 warning for warning in warnings
-                if not ("okim6258" in warning.lower() and "unsupported" in warning.lower())
+                if not (
+                    any(name in warning.lower() for name in ("okim6258", "okim6295"))
+                    and "unsupported" in warning.lower()
+                )
             ]
     for instance in sorted({write.instance for write in vgm.writes if write.chip == "segapcm"}):
         extracted = extract_segapcm(vgm, instance, len(tracks), library, assets, sample_definitions)
