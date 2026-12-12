@@ -126,6 +126,58 @@ class OpnTests(unittest.TestCase):
         self.assertIn("y$AE,$13", result.text)
         self.assertIn("y$28,$F2", result.text)
 
+    def test_special_mode_frequencies_do_not_overwrite_fm1_or_fm2_pan(self) -> None:
+        commands = (
+            write(0x56, 0xB4, 0xC0) + write(0x56, 0xB5, 0xC0)
+            + write(0x56, 0xA8, 0x7A) + write(0x56, 0xAC, 0x11)
+            + write(0x56, 0xA9, 0x6A) + write(0x56, 0xAD, 0x2B)
+            + fm_patch("ym2608", 0) + key("ym2608", 0, 15)
+            + fm_patch("ym2608", 1) + key("ym2608", 1, 15)
+            + wait(20) + key("ym2608", 0, 0) + key("ym2608", 1, 0)
+        )
+        result = convert(commands, "ym2608")
+        lines = {line.split()[0][1:]: line for line in result.text.splitlines() if line.startswith("'P0")}
+        for part in ("P01", "P02"):
+            self.assertIn("p3", lines[part])
+            self.assertNotIn("p0", lines[part])
+            self.assertNotIn("p1", lines[part])
+            self.assertNotIn("p2", lines[part])
+
+    def test_special_mode_channel_pan_is_visible_on_p03(self) -> None:
+        commands = (
+            write(0x56, 0x27, 0x40)
+            + write(0x56, 0xB6, 0x80)
+            + write(0x56, 0xA8, 0x7A) + write(0x56, 0xAC, 0x11)
+            + write(0x56, 0x28, 0xF2)
+            + wait(20) + write(0x56, 0x28, 0x02)
+        )
+        result = convert(commands, "ym2608")
+        lines = {line.split()[0][1:]: line for line in result.text.splitlines() if line.startswith("'P0")}
+        self.assertIn("p2", lines["P03"])
+        self.assertIn("y$B6,$80", lines["P03"])
+
+    def test_ym2608_special_mode_does_not_flatten_bank_one_into_p03(self) -> None:
+        commands = (
+            write(0x56, 0x27, 0x40)
+            + write(0x56, 0xA4, 0x2A) + write(0x56, 0xA0, 0x80)
+            + write(0x56, 0xA8, 0x7A) + write(0x56, 0xAC, 0x11)
+            + write(0x56, 0xA9, 0x1A) + write(0x56, 0xAD, 0x0E)
+            + write(0x56, 0xAA, 0x0D) + write(0x56, 0xAE, 0x13)
+            + write(0x56, 0x28, 0xF2)
+            + wait(10)
+            + fm_patch("ym2608", 5) + key("ym2608", 5, 15)
+            + wait(10)
+            + write(0x56, 0x28, 0x32)
+            + wait(10) + write(0x56, 0x28, 0x02)
+        )
+        result = convert(commands, "ym2608")
+        lines = {line.split()[0][1:]: line for line in result.text.splitlines() if line.startswith("'P0")}
+        self.assertIn("y$A8,$7A", lines["P03"])
+        self.assertIn("y$28,$F2", lines["P03"])
+        self.assertNotIn("y$A5,$23", lines["P03"])
+        self.assertNotIn("y$A1,$2A", lines["P03"])
+        self.assertIn("'P06 ", result.text)
+
     def test_ym2608_rhythm_is_preserved_by_register_timing(self) -> None:
         commands = write(0x56, 0x10, 0x81) + write(0x56, 0x11, 0x20) + write(0x56, 0x18, 0x1F) + wait(100) + write(0x56, 0x10, 0x01)
         result = convert(commands, "ym2608")

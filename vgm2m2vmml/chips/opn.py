@@ -75,16 +75,19 @@ class _State:
             elif page == 0x90:
                 target.ssg_eg = value & 0x0F
             return
-        if 0xA0 <= low <= 0xAF or 0xB0 <= low <= 0xB6:
+        if 0xA0 <= low <= 0xA6:
             channel = (low & 3) + (3 if bank else 0)
-            if 0xA0 <= low <= 0xA2:
+            if low <= 0xA2:
                 self.fnum[channel] = (self.fnum[channel] & 0x700) | value
-            elif 0xA4 <= low <= 0xA6:
+            else:
                 self.fnum[channel] = (self.fnum[channel] & 0xFF) | ((value & 7) << 8)
                 self.block[channel] = (value >> 3) & 7
-            elif 0xB0 <= low <= 0xB2:
+            return
+        if 0xB0 <= low <= 0xB6:
+            channel = (low & 3) + (3 if bank else 0)
+            if low <= 0xB2:
                 self.fb_alg[channel] = value
-            else:
+            elif low >= 0xB4:
                 self.pms_ams_pan[channel] = value
             return
 
@@ -357,7 +360,9 @@ def extract_opn(vgm: VgmFile, library: VoiceLibrary, kind: str, instance: int, o
                 close(5, sample, sequence)
             if low == 0x27 and state.special_ch3 != old_special:
                 close(2, sample, sequence)
-        if state.special_ch3 and (0x30 <= low <= 0x9F or 0xA0 <= low <= 0xB6):
+        if bank == 0 and state.special_ch3 and (0x30 <= low <= 0x9F or 0xA0 <= low <= 0xB6):
+            if low == 0xB6:
+                tracks[2].state_points.append(ControlPoint(sample, f"p{state.pan(2, kind)}", sequence))
             tracks[2].raw_writes.append(RawWrite(sample, low, value, sequence))
             continue
         if bank == 0 and 0x10 <= low <= 0x1F and kind == "ym2608":
