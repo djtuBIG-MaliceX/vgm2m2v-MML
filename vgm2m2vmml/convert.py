@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .assets import AssetContext
-from .chips import extract_ay, extract_ay_pcm, extract_dmg, extract_huc6280, extract_k053260, extract_k054539, extract_nes, extract_nes_dpcm, extract_opl, extract_opn, extract_opna_deltat, extract_pokey, extract_qsound, extract_raw_rom_chip, extract_scc, extract_segapcm, extract_simple_register_chip, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2610, extract_ym2612_dac, extract_y8950_deltat
+from .chips import extract_ay, extract_ay_pcm, extract_dmg, extract_huc6280, extract_k053260, extract_k054539, extract_nes, extract_nes_dpcm, extract_okim6258, extract_opl, extract_opn, extract_opna_deltat, extract_pokey, extract_qsound, extract_raw_rom_chip, extract_scc, extract_segapcm, extract_simple_register_chip, extract_sn76489, extract_sn_pcm, extract_ym2151, extract_ym2610, extract_ym2612_dac, extract_y8950_deltat
 from .chips.common import VoiceLibrary, WaveLibrary
 from .mml import render_mml
 from .model import ConversionResult, Song
@@ -153,6 +153,7 @@ def convert_vgm(
                 if "DPCM sample RAM upload is not implemented" not in warning
             ]
             extraction_stats.update(extracted.stats)
+            samples.extend(extracted.samples)
     for kind in ("c140", "c352", "rf5c164"):
         for instance in sorted({write.instance for write in vgm.writes if write.chip == kind}):
             extracted = extract_raw_rom_chip(vgm, instance, len(tracks), kind, assets, sample_definitions)
@@ -196,6 +197,19 @@ def convert_vgm(
             tracks.extend(extracted.tracks)
             warnings.extend(extracted.warnings)
             extraction_stats.update(extracted.stats)
+    if any(play.chip_type == 0x17 for play in vgm.dac_streams) or any(
+        write.chip == "okim6258" for write in vgm.writes
+    ):
+        extracted = extract_okim6258(vgm, len(tracks), library, assets, sample_definitions)
+        tracks.extend(extracted.tracks)
+        warnings.extend(extracted.warnings)
+        extraction_stats.update(extracted.stats)
+        samples.extend(extracted.samples)
+        if extracted.tracks:
+            warnings[:] = [
+                warning for warning in warnings
+                if not ("okim6258" in warning.lower() and "unsupported" in warning.lower())
+            ]
     for instance in sorted({write.instance for write in vgm.writes if write.chip == "segapcm"}):
         extracted = extract_segapcm(vgm, instance, len(tracks), library, assets, sample_definitions)
         tracks.extend(extracted.tracks)

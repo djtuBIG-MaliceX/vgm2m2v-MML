@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from oracle import compile_mml, mvc_available
+from test_opl import patch
 from vgm_builder import make_vgm, ram_block, rom_block, wait, write
 from vgm2m2vmml.convert import convert_vgm
 from vgm2m2vmml.vgm import load_vgm
@@ -48,6 +49,20 @@ class RegisterOracleTests(unittest.TestCase):
             rebuilt = load_vgm(compile_mml(result.text, root, "song"))
             self.assertTrue(any(slice.chip == "c352" for slice in rebuilt.rom_slices))
             self.assertTrue(any(slice.chip == "rf5c164_ram" for slice in rebuilt.rom_slices))
+
+    def test_opl_rhythm_same_sample_retrigger_compiles(self) -> None:
+        commands = (
+            patch(0x5A, 6) + write(0x5A, 0xBD, 0x30) + wait(100)
+            + write(0x5A, 0xBD, 0x20) + write(0x5A, 0xBD, 0x30) + wait(100)
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "song.vgm"
+            path.write_bytes(make_vgm(commands, raw_clocks={0x50: 3_579_545}))
+            result = convert_vgm(load_vgm(path), timing="exact", optimize=False)
+            rebuilt = load_vgm(compile_mml(result.text, Path(directory), "song"))
+            values = [write.val for write in rebuilt.writes if write.chip == "ym3812" and write.reg == 0xBD]
+            self.assertGreaterEqual(values.count(0x30), 2)
+            self.assertIn(0x20, values)
 
     def test_ym2413_and_ym2610_replay_compile(self) -> None:
         commands = write(0x51, 0x30, 0x10) + write(0x51, 0x20, 0x15)

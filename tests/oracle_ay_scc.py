@@ -20,7 +20,7 @@ class AySccOracleTests(unittest.TestCase):
             + wait(100) + bytes((0xA0, 0x07, 0x3F))
         )
         with tempfile.TemporaryDirectory() as directory:
-            result = convert_vgm(load_vgm_data(make_vgm(commands, raw_clocks={0x40: AY_CLOCK}), directory), timing="exact", optimize=False)
+            result = convert_vgm(load_vgm_data(make_vgm(commands, raw_clocks={0x74: AY_CLOCK}), directory), timing="exact", optimize=False)
             output = compile_mml(result.text, Path(directory), "song")
             rebuilt = load_vgm(output)
             self.assertEqual(rebuilt.duration_samples, 100)

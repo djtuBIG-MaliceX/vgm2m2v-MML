@@ -119,7 +119,7 @@ class _State:
         bank = base & 0x100
         ops = tuple(self.ops.get(bank | slot, _Operator()).params(self.wave_select) for slot in slots)
         c0 = self.regs.get(base | 0xC0, 0)
-        tl_writes = tuple((bank | (0x40 | slot), self.ops.get(bank | slot, _Operator()).r40 & 0x3F) for slot in slots)
+        tl_writes = tuple((bank | (0x40 | slot), self.ops.get(bank | slot, _Operator()).r40) for slot in slots)
         return ("L", c0 & 1, None, (c0 >> 1) & 7, ops, tl_writes)
 
 
@@ -241,7 +241,8 @@ def extract_opl(vgm: VgmFile, library: VoiceLibrary, kind: str, instance: int, o
         patch = source.patch(channel)
         if patch is None:
             return
-        voice = library.add("opl", _canonical(patch), _definition(_canonical(patch), "{id}"))
+        identity = patch[:5] if rhythm else _canonical(patch)
+        voice = library.add("opl", identity, _definition(identity, "{id}"))
         pitch = opl_target_period(*source.pitch(channel), source_clock, opl3=opl3, opl4=kind == "ymf278b")
         tag = "rhythm" if rhythm else "fm4" if patch[0] == "L4" else "fm"
         level_gain = vgm.main_gain * vgm.chip_gain(kind, instance)
@@ -250,8 +251,8 @@ def extract_opl(vgm: VgmFile, library: VoiceLibrary, kind: str, instance: int, o
         carriers = set(_carriers(patch))
         for index, (reg, level) in enumerate(patch[5]):
             if index in carriers:
-                adjusted = max(0, min(63, level + gain_tl))
-                if adjusted:
+                adjusted = (level & 0xC0) | max(0, min(63, (level & 0x3F) + gain_tl))
+                if adjusted & 0x3F:
                     note.operator_points.append(ControlPoint(sample, (reg, adjusted), sequence))
         if opl3:
             head = source.base(channel)

@@ -106,9 +106,16 @@ class OpnTests(unittest.TestCase):
         self.assertIn("'N7 ", result.text)
         self.assertIn("P1", result.text)
         self.assertIn("P0", result.text)
+        self.assertIn("v10", result.text)
         envelope = write(0x55, 0x08, 0x1D) + write(0x55, 0x0B, 0x10) + write(0x55, 0x0D, 0x0A)
         result = convert(commands + envelope, "ym2203")
         self.assertTrue(any("hardware-envelope" in warning or "envelope" in warning for warning in result.warnings))
+        repeats = commands + wait(100) + write(0x55, 0x07, 0x3E)
+        repeats += write(0x55, 0x08, 0x03) + wait(100) + write(0x55, 0x08, 0x0F)
+        repeats += wait(100) + write(0x55, 0x08, 0x0A) + wait(100)
+        result = convert(repeats, "ym2203")
+        self.assertGreaterEqual(result.text.count("v10"), 2)
+        self.assertIn("v15", result.text)
 
     def test_channel_three_special_mode_is_preserved(self) -> None:
         commands = (
@@ -184,6 +191,19 @@ class OpnTests(unittest.TestCase):
         self.assertIn("'P13 ", result.text)
         self.assertIn("y$10,$81", result.text)
         self.assertIn("y$18,$1F", result.text)
+
+    def test_ym2608_rhythm_level_writes_precede_trigger_in_source_order(self) -> None:
+        commands = (
+            write(0x56, 0x18, 0xDF) + write(0x56, 0x19, 0xDC)
+            + write(0x56, 0x1B, 0xD0) + write(0x56, 0x10, 0x08)
+            + wait(10) + write(0x56, 0x10, 0x88)
+        )
+        result = convert(commands, "ym2608")
+        line = next(line for line in result.text.splitlines() if line.startswith("'P13 "))
+        ordered = ["y$18,$DF", "y$19,$DC", "y$1B,$D0", "y$10,$08", "y$10,$88"]
+        positions = [line.index(token) for token in ordered]
+        self.assertEqual(positions, sorted(positions))
+        self.assertFalse(any(line.startswith("'P14 ") for line in result.text.splitlines()))
 
 
 if __name__ == "__main__":

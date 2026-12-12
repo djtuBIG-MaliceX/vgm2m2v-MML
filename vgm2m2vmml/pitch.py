@@ -195,7 +195,7 @@ def sega_target_pitch(freq: int, source_clock: int) -> TargetPitch:
     best: tuple[float, int, int, int, int] | None = None
     for octave in range(1, 9):
         for note, multiplier in enumerate(table):
-            base = round(64 * multiplier * 2.0 ** ((octave - 1) - 3))
+            base = int(64 * multiplier * 2.0 ** ((octave - 1) - 3)) + 1
             shift = round(target_register - base)
             value = max(0, min(0xFF, base + shift))
             actual = SEGA_TARGET_CLOCK * value / 32768.0
@@ -204,7 +204,7 @@ def sega_target_pitch(freq: int, source_clock: int) -> TargetPitch:
                 best = candidate
     assert best is not None
     error, _shift_abs, octave, note, value = best
-    shift = value - round(64 * table[note] * 2.0 ** ((octave - 1) - 3))
+    shift = value - (int(64 * table[note] * 2.0 ** ((octave - 1) - 3)) + 1)
     return TargetPitch(octave, note, shift, value, SEGA_TARGET_CLOCK * value / 32768.0 - source_rate)
 
 

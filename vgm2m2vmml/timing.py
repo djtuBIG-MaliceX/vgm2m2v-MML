@@ -119,7 +119,7 @@ def _points(points: Iterable[ControlPoint], note: Note, start: int, end: int, ti
         if not (note.start <= point.sample < note.end if kind == "operator" else note.start < point.sample < note.end):
             continue
         tick = max(start, min(end, timing.ticks(point.sample)))
-        if quantized and quantized[-1].sample == tick:
+        if kind != "operator" and quantized and quantized[-1].sample == tick:
             quantized[-1] = ControlPoint(tick, point.value, point.sequence)
             collapsed += 1
         else:
@@ -141,6 +141,15 @@ def quantize_track(track: Track, timing: TimingConfig, duration_samples: int, lo
             if start <= previous.start:
                 start = previous.start + 1
             previous.end = min(previous.end, start)
+        if (
+            previous is not None
+            and previous.tag == "rhythm"
+            and start == previous.end
+            and previous.end > previous.start
+        ):
+            # A same-sample off/on retrigger must become an off tick followed by
+            # an on tick; mml2vgm otherwise coalesces both into one held note.
+            previous.end -= 1
         if start >= end_tick:
             continue
         end = max(start + 1, end)

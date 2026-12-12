@@ -72,7 +72,7 @@ class DeltaTTests(unittest.TestCase):
         for index in range(100):
             commands += write(0xA0, 8, index % 16)
             commands += wait(1)
-        result = convert_vgm(load(make_vgm(bytes(commands), raw_clocks={0x40: 1_789_750})), timing="exact", optimize=False, asset_prefix="song")
+        result = convert_vgm(load(make_vgm(bytes(commands), raw_clocks={0x74: 1_789_750})), timing="exact", optimize=False, asset_prefix="song")
         self.assertIn("'A1 ", result.text)
         self.assertIn("AY10", result.text)
         self.assertIn("m1 @", result.text)
@@ -96,6 +96,24 @@ class DeltaTTests(unittest.TestCase):
         self.assertEqual(result.stats["samples"], 1)
         body = next(iter(result.assets.values()))
         self.assertEqual(len(body), 0x200)
+
+    def test_okim6258_stream_transcodes_to_segapcm(self) -> None:
+        adpcm = bytes((0x12, 0x34, 0x56, 0x78))
+        stream = (
+            data_block(0x04, adpcm)
+            + bytes((0x90, 0, 0x17, 0, 1)) + bytes((0x91, 0, 4, 1, 0))
+            + bytes((0x92, 0)) + (7813).to_bytes(4, "little")
+            + bytes((0x95, 0, 0, 0, 0)) + wait(1000) + bytes((0x94, 0))
+        )
+        data = make_vgm(stream, raw_clocks={0x90: 8_000_000})
+        result = convert_vgm(load(data), timing="exact", optimize=False, asset_prefix="song")
+        self.assertEqual(result.stats["okim6258_hits"], 1)
+        self.assertEqual(result.stats["okim6258_samples"], 1)
+        self.assertIn("'Z01 ", result.text)
+        self.assertIn("'@ PD", result.text)
+        self.assertIn("SPCM", result.text)
+        body = next(iter(result.assets.values()))
+        self.assertEqual(len(body), 8)
 
     def test_y8950_adpcm_uses_exact_preimage_asset(self) -> None:
         memory = bytes([0x00, 0x80] * 0x200)

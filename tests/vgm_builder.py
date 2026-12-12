@@ -65,6 +65,8 @@ def make_vgm(
     gd3: dict[str, str] | None = None,
     extra_clocks: list[tuple[int, int]] | None = None,
     extra_volumes: list[tuple[int, int, int]] | None = None,
+    ay8910_type: int | None = None,
+    ay8910_flags: int | None = None,
     include_end: bool = True,
 ) -> bytes:
     if version < 0x150:
@@ -76,6 +78,11 @@ def make_vgm(
         struct.pack_into("<I", header, offset, value & 0x3FFFFFFF)
     for offset, value in (raw_clocks or {}).items():
         struct.pack_into("<I", header, offset, value & 0xFFFFFFFF)
+    if header_size >= 0x7A:
+        if ay8910_type is not None:
+            header[0x78] = ay8910_type & 0xFF
+        if ay8910_flags is not None:
+            header[0x79] = ay8910_flags & 0xFF
     if version >= 0x150:
         struct.pack_into("<I", header, 0x34, header_size - 0x34)
     if recording_rate and header_size >= 0x28:

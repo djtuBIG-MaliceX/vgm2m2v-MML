@@ -48,9 +48,14 @@ def pcm_set(
     loop: int | None = None,
     option: int | None = None,
 ) -> str:
-    loop_text = "" if loop is None else _number(loop)
-    tail = f",{option}" if option is not None else ""
-    return f"'@ PI {identifier},{chip},{base_frequency},${start:06X},${end:06X},{loop_text}{tail}"
+    line = f"'@ PI {identifier},{chip},{base_frequency},${start:06X},${end:06X}"
+    if loop is not None:
+        line += f",${loop:06X}"
+    elif option is not None:
+        line += ","
+    if option is not None:
+        line += f",{option}"
+    return line
 
 
 def pcm_data(

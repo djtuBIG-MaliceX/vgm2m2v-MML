@@ -149,6 +149,10 @@ def _burst(state: _State, writes: list[ChipWrite], start: int, channel: int) -> 
     return snapshot
 
 
+def _last_value(points: list[ControlPoint], initial: object) -> object:
+    return points[-1].value if points else initial
+
+
 def _key_channel(value: int, kind: str) -> int | None:
     raw = value & 7
     if raw < 3:
@@ -188,11 +192,13 @@ def _ssg_extract(vgm: VgmFile, kind: str, instance: int, tracks: list[Track], st
     def refresh(channel: int, sample: int, sequence: int) -> None:
         volume_reg = values[8 + channel]
         envelope = bool(volume_reg & 0x10)
-        level = 15 - (volume_reg & 0x0F)
+        # mml2vgm writes the selected SSG level directly to the AY attenuation
+        # register: 0 is loudest and 15 is silent.
+        level = volume_reg & 0x0F
         mix = mixer(channel)
         tone_enabled = bool(mix & 1)
         noise_enabled = bool(mix & 2)
-        audible = (mix != 0) and (level > 0 or envelope)
+        audible = (mix != 0) or envelope
         if envelope:
             if not raw_channels[channel]:
                 stats["ssg_env_fallbacks"] += 1
@@ -216,7 +222,6 @@ def _ssg_extract(vgm: VgmFile, kind: str, instance: int, tracks: list[Track], st
             return
         pitch = ssg_target_pitch(tone_period(channel), clock, target_clock)
         pan = 2
-        level = min(15, level)
         if note is None:
             note = Note(sample, sample, pitch, None, level, pan, tag="opn-ssg", sequence=sequence)
             active[channel] = note
@@ -225,9 +230,9 @@ def _ssg_extract(vgm: VgmFile, kind: str, instance: int, tracks: list[Track], st
             note.pitch = pitch
             note.gain = level
         else:
-            if note.pitch != pitch:
+            if _last_value(note.pitch_points, note.pitch) != pitch:
                 note.pitch_points.append(ControlPoint(sample, pitch, sequence))
-            if note.gain != level:
+            if _last_value(note.gain_points, note.gain) != level:
                 note.gain_points.append(ControlPoint(sample, level, sequence))
 
     for write in writes:
@@ -263,7 +268,7 @@ def _ssg_extract(vgm: VgmFile, kind: str, instance: int, tracks: list[Track], st
     for channel in range(3):
         close_note(channel, vgm.duration_samples, 1 << 30)
     for channel, track in enumerate(tracks):
-        track.metadata.update(volume_max=15, initial_volume=15, initial_pan=2, pan_supported=False)
+        track.metadata.update(volume_max=15, initial_volume=0, initial_pan=2, pan_supported=False)
         track.order = start_order + channel
     return stats
 
@@ -378,7 +383,7 @@ def extract_opn(vgm: VgmFile, library: VoiceLibrary, kind: str, instance: int, o
             if note is not None:
                 if 0xA0 <= low <= 0xA6:
                     point = state.pitch(channel, kind, clock)
-                    if note.pitch != point:
+                    if _last_value(note.pitch_points, note.pitch) != point:
                         note.pitch_points.append(ControlPoint(sample, point, sequence))
                 elif 0xB0 <= low <= 0xB2:
                     note.operator_points.append(ControlPoint(sample, (low, value), sequence))
@@ -407,18 +412,13 @@ def extract_opn(vgm: VgmFile, library: VoiceLibrary, kind: str, instance: int, o
         rhythm_tracks = tracks[fm_count + ssg_count:fm_count + ssg_count + rhythm_count]
         for track in rhythm_tracks:
             track.metadata.update(volume_max=31, initial_volume=31, pan_supported=False)
+        # Rhythm registers 0x18-0x1D are channel levels/pans, while 0x10
+        # triggers all six pads. Keep every write on one part so same-sample
+        # ordering is not changed by P13-P18 track scheduling.
         rhythm_writes = [write for write in writes if (write.reg >> 8) == 0 and 0x10 <= (write.reg & 0xFF) <= 0x1F]
         for write in rhythm_writes:
             low, value, sample, sequence = write.reg & 0xFF, write.val & 0xFF, write.sample, write.sequence
-            if low == 0x10:
-                rhythm_tracks[0].raw_writes.append(RawWrite(sample, low, value, sequence))
-            elif low == 0x11:
-                rhythm_tracks[0].raw_writes.append(RawWrite(sample, low, value, sequence))
-            elif 0x18 <= low <= 0x1D:
-                rhythm_tracks[low - 0x18].raw_writes.append(RawWrite(sample, low, value, sequence))
-        for track in rhythm_tracks:
-            if track.raw_writes:
-                track.order = order + tracks.index(track)
+            rhythm_tracks[0].raw_writes.append(RawWrite(sample, low, value, sequence))
 
     if special_raw:
         result.warnings.append(f"{kind.upper()}[{instance}] channel-3 special mode preserved through direct register writes for {special_raw} key event(s); pitch is not clock-compensated")

@@ -34,13 +34,35 @@ class AySccTests(unittest.TestCase):
         volume = bytes((0xA0, 0x08, 0x0A))
         off = bytes((0xA0, 0x07, 0x3F))
         commands = tone + mixer + volume + wait(100) + off
-        result = convert_vgm(load(make_vgm(commands, raw_clocks={0x40: AY_CLOCK})), timing="exact", optimize=False)
+        result = convert_vgm(load(make_vgm(commands, raw_clocks={0x74: AY_CLOCK})), timing="exact", optimize=False)
         self.assertIn("'A1 ", result.text)
         self.assertIn("P1", result.text)
         self.assertIn("P0", result.text)
+        self.assertIn("v10", result.text)
         envelope = bytes((0xA0, 0x08, 0x1D)) + bytes((0xA0, 0x0B, 0x10)) + bytes((0xA0, 0x0D, 0x0A))
-        result = convert_vgm(load(make_vgm(commands + envelope, raw_clocks={0x40: AY_CLOCK})), timing="exact", optimize=False)
+        result = convert_vgm(load(make_vgm(commands + envelope, raw_clocks={0x74: AY_CLOCK})), timing="exact", optimize=False)
         self.assertTrue(any("hardware-envelope" in warning for warning in result.warnings))
+        repeats = commands + wait(100) + bytes((0xA0, 0x07, 0x3E))
+        repeats += bytes((0xA0, 0x08, 0x03)) + wait(100) + bytes((0xA0, 0x08, 0x0F))
+        repeats += wait(100) + bytes((0xA0, 0x08, 0x0A)) + wait(100)
+        result = convert_vgm(load(make_vgm(repeats, raw_clocks={0x74: AY_CLOCK})), timing="exact", optimize=False)
+        self.assertGreaterEqual(result.text.count("v10"), 2)
+        self.assertIn("v15", result.text)
+
+    def test_ym2149_pin26_low_transposes_one_octave_down(self) -> None:
+        commands = (
+            bytes((0xA0, 0x00, 0x00)) + bytes((0xA0, 0x01, 0x01))
+            + bytes((0xA0, 0x07, 0x3E)) + bytes((0xA0, 0x08, 0x00)) + wait(100)
+        )
+        plain = convert_vgm(load(make_vgm(commands, raw_clocks={0x74: AY_CLOCK})), timing="exact", optimize=False)
+        pinned = convert_vgm(load(make_vgm(
+            commands, raw_clocks={0x74: AY_CLOCK}, ay8910_type=0x10, ay8910_flags=0x10,
+        )), timing="exact", optimize=False)
+        plain_line = next(line for line in plain.text.splitlines() if line.startswith("'A1 "))
+        pinned_line = next(line for line in pinned.text.splitlines() if line.startswith("'A1 "))
+        self.assertIn(" o4 ", plain_line)
+        self.assertIn(" o3 ", pinned_line)
+        self.assertTrue(any("pin 26 low" in warning for warning in pinned.warnings))
 
     def test_scc_wave_gate_and_wave_dedup(self) -> None:
         wave = bytes((0x00, 0x11, 0x22, 0x33) * 8)

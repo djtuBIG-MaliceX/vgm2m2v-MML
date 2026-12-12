@@ -65,6 +65,14 @@ class OplTests(unittest.TestCase):
         self.assertIn("m1", result.text)
         self.assertNotIn("'I07", result.text)
 
+    def test_rhythm_keeps_same_tick_operator_levels(self) -> None:
+        commands = patch(0x5B, 6) + write(0x5B, 0xC6, 0x31)
+        commands += write(0x5B, 0x50, 0x65) + write(0x5B, 0x53, 0x46)
+        commands += write(0x5B, 0xBD, 0x30) + wait(100)
+        result = convert_vgm(load(make_vgm(commands, raw_clocks={0x54: 3_579_545})), timing="exact", optimize=False)
+        self.assertIn("y$50,$65", result.text)
+        self.assertIn("y$53,$46", result.text)
+
     def test_opl4_converts_fm_only_and_warns_for_wave(self) -> None:
         commands = bytearray()
         for reg, value in ((0x20, 1), (0x40, 0), (0x60, 0xF0), (0x80, 0), (0xE0, 0), (0x23, 1), (0x43, 0), (0x63, 0xF0), (0x83, 0), (0xE3, 0), (0xC0, 0x30), (0xA0, 0x40), (0xB0, 0x32)):

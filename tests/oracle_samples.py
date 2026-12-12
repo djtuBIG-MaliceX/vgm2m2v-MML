@@ -8,7 +8,7 @@ from oracle import compile_mml, mvc_available
 from test_samples import deltat_vgm, load
 from vgm2m2vmml.convert import convert_vgm
 from vgm2m2vmml.vgm import load_vgm
-from vgm_builder import data_block, make_vgm, rom_block, wait, write
+from vgm_builder import data_block, make_vgm, ram_block, rom_block, wait, write
 
 
 def compile_result(result, directory: Path):
@@ -73,6 +73,38 @@ class SampleOracleTests(unittest.TestCase):
             rebuilt = compile_result(result, Path(directory))
             self.assertTrue(any(source_body in slice.data for slice in rebuilt.rom_slices))
             self.assertTrue(any(write.reg == 0x86 for write in rebuilt.writes))
+
+    def test_okim6258_pcm_transcode_compiles(self) -> None:
+        adpcm = bytes((0x12, 0x34, 0x56, 0x78))
+        stream = (
+            data_block(0x04, adpcm)
+            + bytes((0x90, 0, 0x17, 0, 1)) + bytes((0x91, 0, 4, 1, 0))
+            + bytes((0x92, 0)) + (7813).to_bytes(4, "little")
+            + bytes((0x95, 0, 0, 0, 0)) + wait(1000) + bytes((0x94, 0))
+        )
+        data = make_vgm(stream, raw_clocks={0x90: 8_000_000})
+        result = convert_vgm(load(data), timing="exact", optimize=False, asset_prefix="song")
+        body = next(iter(result.assets.values()))
+        with tempfile.TemporaryDirectory() as directory:
+            rebuilt = compile_result(result, Path(directory))
+            self.assertTrue(any(body in slice.data for slice in rebuilt.rom_slices))
+            self.assertTrue(any(write.chip == "segapcm" for write in rebuilt.writes))
+
+    def test_nes_dpcm_retriggers_compile_to_exact_source_body(self) -> None:
+        memory = bytes((index * 37) & 0xFF for index in range(32))
+        body = memory[:17]
+        commands = ram_block(0xC2, 0xC000, memory) + write(0xB4, 0x10, 0x0F)
+        commands += write(0xB4, 0x12, 0x00) + write(0xB4, 0x13, 0x01)
+        commands += write(0xB4, 0x15, 0x0F) + write(0xB4, 0x15, 0x1F) + wait(2000)
+        commands += write(0xB4, 0x15, 0x0F) + write(0xB4, 0x15, 0x1F) + wait(2000)
+        data = make_vgm(commands, raw_clocks={0x84: 1_789_773})
+        result = convert_vgm(load(data), timing="exact", optimize=False, asset_prefix="song")
+        self.assertEqual(result.stats["dpcm_hits"], 2)
+        self.assertEqual(len(result.assets), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            rebuilt = compile_result(result, Path(directory))
+            self.assertTrue(any(body in slice.data for slice in rebuilt.rom_slices))
+            self.assertGreaterEqual(sum(1 for w in rebuilt.writes if w.chip == "nes" and w.reg == 0x15 and w.val == 0x1F), 2)
 
     def test_y8950_preimage_data_block_reencodes_to_source(self) -> None:
         memory = bytes([0x00, 0x80] * 0x200)

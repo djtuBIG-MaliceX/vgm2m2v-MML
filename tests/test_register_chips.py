@@ -41,12 +41,15 @@ class RegisterChipTests(unittest.TestCase):
     def test_nes_dpcm_body_becomes_native_sample(self) -> None:
         memory = bytes(range(32))
         commands = ram_block(0xC2, 0xC000, memory) + write(0xB4, 0x10, 0x0F)
-        commands += write(0xB4, 0x12, 0x00) + write(0xB4, 0x13, 0x01) + wait(5000)
+        commands += write(0xB4, 0x12, 0x00) + write(0xB4, 0x13, 0x01)
+        commands += write(0xB4, 0x15, 0x0F) + write(0xB4, 0x15, 0x1F) + wait(5000)
+        commands += write(0xB4, 0x15, 0x0F) + write(0xB4, 0x15, 0x1F) + wait(5000)
         result = self.convert(commands, {0x84: 1_789_773})
         self.assertIn("'@ P 0", result.text)
         self.assertIn("'Na5 ", result.text)
         self.assertEqual(result.stats["dpcm_samples"], 1)
-        self.assertEqual(result.stats["dpcm_hits"], 1)
+        self.assertEqual(result.stats["dpcm_hits"], 2)
+        self.assertEqual(len(result.assets), 1)
         self.assertTrue(any(name.endswith(".wav") for name in result.assets))
 
     def test_raw_rom_chips_upload_and_replay(self) -> None:
